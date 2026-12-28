@@ -152,8 +152,9 @@ func _make_rails() -> void:
         st.begin(Mesh.PRIMITIVE_LINES)
         for i in range(SEGMENTS + 1):
             var a := TAU * float(i) / SEGMENTS
-            var x := (RX + radius * ROAD) * sin(a)
-            var z := (RZ + radius * ROAD) * cos(a)
+            var radius_value: float = float(radius)
+            var x: float = (RX + radius_value * ROAD) * sin(a)
+            var z: float = (RZ + radius_value * ROAD) * cos(a)
             st.add_vertex(Vector3(x, 0.2, z))
         rail.mesh = st.commit()
         var material := StandardMaterial3D.new()
@@ -184,8 +185,10 @@ func _make_car(colour: Color, is_player: bool) -> CharacterBody3D:
     cabin.position = Vector3(0, 0.95, -0.15)
     cabin.material_override = _mat(Color(0.08, 0.12, 0.16))
     car.add_child(cabin)
-    for x: float in [-0.95, 0.95]:
-        for z: float in [-1.1, 1.1]:
+    for xi in range(2):
+        var wheel_x: float = -0.95 if xi == 0 else 0.95
+        for zi in range(2):
+            var wheel_z: float = -1.1 if zi == 0 else 1.1
             var wheel := MeshInstance3D.new()
             var cyl := CylinderMesh.new()
             cyl.top_radius = 0.38
@@ -193,7 +196,7 @@ func _make_car(colour: Color, is_player: bool) -> CharacterBody3D:
             cyl.height = 0.22
             wheel.mesh = cyl
             wheel.rotation_degrees.z = 90
-            wheel.position = Vector3(x, 0.28, z)
+            wheel.position = Vector3(wheel_x, 0.28, wheel_z)
             wheel.material_override = _mat(Color(0.035, 0.035, 0.04))
             car.add_child(wheel)
     if is_player:
