@@ -29,6 +29,7 @@ jobs:
           $godotZip = Join-Path $tools 'godot.zip'
           $templatesTpz = Join-Path $tools 'templates.tpz'
           $godotDir = Join-Path $tools 'godot'
+          $templatesZip = Join-Path $tools 'templates.zip'
           $templatesDir = Join-Path $tools 'templates'
           New-Item -ItemType Directory -Force -Path $tools | Out-Null
 
@@ -41,7 +42,8 @@ jobs:
           if ((Get-Item $templatesTpz).Length -lt 1MB) { throw 'Export templates download is incomplete.' }
 
           Expand-Archive -LiteralPath $godotZip -DestinationPath $godotDir -Force
-          Expand-Archive -LiteralPath $templatesTpz -DestinationPath $templatesDir -Force
+          Copy-Item -LiteralPath $templatesTpz -Destination $templatesZip -Force
+          Expand-Archive -LiteralPath $templatesZip -DestinationPath $templatesDir -Force
 
           # Prefer the console executable so PowerShell receives a reliable process exit code.
           $godot = Get-ChildItem $godotDir -Filter 'Godot_v4.8-stable_win64_console.exe' -Recurse -File | Select-Object -First 1
