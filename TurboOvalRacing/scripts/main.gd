@@ -27,6 +27,7 @@ func _ready() -> void:
     player = _make_car(Color(0.88, 0.035, 0.025), true)
     player.position = Vector3(0, 0.65, RZ)
     player.rotation.y = -PI / 2.0
+    player.set_physics_process(false)
     _make_rivals()
     _make_camera()
     _make_hud()
@@ -45,6 +46,7 @@ func _process(delta: float) -> void:
         countdown -= delta
         if countdown <= 0.0:
             started = true
+            player.set_physics_process(true)
             message.text = "YARIS!"
         else:
             message.text = str(ceili(countdown))
@@ -59,9 +61,9 @@ func _process(delta: float) -> void:
     if player:
         camera.global_position = camera.global_position.lerp(player.global_position + Vector3(0, 13, 18).rotated(Vector3.UP, player.rotation.y), delta * 4.0)
         camera.look_at(player.global_position + Vector3(0, 0.7, 0), Vector3.UP)
-        hud.text = "HIZ: %03d km/h     DRIFT: %04d     ZAMAN: %.1f" % [int(player.speed * 5.0), int(player.drift_score), race_time]
+        hud.text = "HIZ: %03d km/h     DRIFT: %04d     ZAMAN: %.1f" % [int(float(player.get("speed")) * 5.0), int(float(player.get("drift_score"))), race_time]
         lap_label.text = "TUR: %d / %d" % [mini(lap, LAPS), LAPS]
-        nitro_bar.value = player.nitro
+        nitro_bar.value = float(player.get("nitro"))
 
 func _setup_input() -> void:
     _bind("accelerate", KEY_W)
