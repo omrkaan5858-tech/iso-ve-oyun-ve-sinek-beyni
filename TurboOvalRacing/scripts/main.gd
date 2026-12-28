@@ -184,8 +184,8 @@ func _make_car(colour: Color, is_player: bool) -> CharacterBody3D:
     cabin.position = Vector3(0, 0.95, -0.15)
     cabin.material_override = _mat(Color(0.08, 0.12, 0.16))
     car.add_child(cabin)
-    for x in [-0.95, 0.95]:
-        for z in [-1.1, 1.1]:
+    for x: float in [-0.95, 0.95]:
+        for z: float in [-1.1, 1.1]:
             var wheel := MeshInstance3D.new()
             var cyl := CylinderMesh.new()
             cyl.top_radius = 0.38
