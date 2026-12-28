@@ -19,11 +19,6 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Set up Python
-        uses: actions/setup-python@v5
-        with:
-          python-version: "3.x"
-
       - name: Download Godot 4.8 and export templates
         shell: pwsh
         run: |
@@ -33,7 +28,6 @@ jobs:
           $tools = Join-Path $env:RUNNER_TEMP 'turbo-godot'
           $godotZip = Join-Path $tools 'godot.zip'
           $templatesTpz = Join-Path $tools 'templates.tpz'
-          $templatesZip = Join-Path $tools 'templates.zip'
           $godotDir = Join-Path $tools 'godot'
           $templatesDir = Join-Path $tools 'templates'
           New-Item -ItemType Directory -Force -Path $tools | Out-Null
@@ -47,11 +41,11 @@ jobs:
           if ((Get-Item $templatesTpz).Length -lt 1MB) { throw 'Export templates download is incomplete.' }
 
           Expand-Archive -LiteralPath $godotZip -DestinationPath $godotDir -Force
-          Copy-Item -LiteralPath $templatesTpz -Destination $templatesZip
-          Expand-Archive -LiteralPath $templatesZip -DestinationPath $templatesDir -Force
+          Expand-Archive -LiteralPath $templatesTpz -DestinationPath $templatesDir -Force
 
-          $godot = Get-ChildItem $godotDir -Filter 'Godot_v4.8-stable_win64.exe' -Recurse -File | Select-Object -First 1
-          if (-not $godot) { $godot = Get-ChildItem $godotDir -Filter 'Godot_v4.8-stable_win64_console.exe' -Recurse -File | Select-Object -First 1 }
+          # Prefer the console executable so PowerShell receives a reliable process exit code.
+          $godot = Get-ChildItem $godotDir -Filter 'Godot_v4.8-stable_win64_console.exe' -Recurse -File | Select-Object -First 1
+          if (-not $godot) { $godot = Get-ChildItem $godotDir -Filter 'Godot_v4.8-stable_win64.exe' -Recurse -File | Select-Object -First 1 }
           if (-not $godot) { throw 'Godot executable not found in downloaded archive.' }
 
           $templateSource = Join-Path $templatesDir 'templates'
@@ -62,30 +56,52 @@ jobs:
 
           "GODOT_EXE=$($godot.FullName)" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
 
-      - name: Validate and import Godot project
+      - name: Import and validate Godot project
         shell: pwsh
         working-directory: TurboOvalRacing
         run: |
-          & "$env:GODOT_EXE" --headless --editor --path "$PWD" --quit
-          if ($LASTEXITCODE -ne 0) { throw "Godot project validation failed with exit code $LASTEXITCODE" }
+          $ErrorActionPreference = 'Stop'
+          $importLog = Join-Path $env:RUNNER_TEMP 'godot-import.log'
+          & "$env:GODOT_EXE" --headless --path "$PWD" --import --verbose 2>&1 | Tee-Object -FilePath $importLog
+          $godotExit = $LASTEXITCODE
+          if ($godotExit -ne 0) { throw "Godot import failed with exit code $godotExit. See $importLog" }
+
+          foreach ($scriptPath in @('res://scripts/main.gd', 'res://scripts/player_car.gd')) {
+            $safeName = [IO.Path]::GetFileName($scriptPath)
+            $scriptLog = Join-Path $env:RUNNER_TEMP "$safeName-check.log"
+            & "$env:GODOT_EXE" --headless --path "$PWD" --check-only --script $scriptPath --verbose 2>&1 | Tee-Object -FilePath $scriptLog
+            $godotExit = $LASTEXITCODE
+            if ($godotExit -ne 0) { throw "GDScript check failed for $scriptPath (exit code $godotExit). See $scriptLog" }
+            if (Select-String -Path $scriptLog -Pattern 'SCRIPT ERROR|Parse Error' -Quiet) {
+              throw "GDScript reported an error in $scriptPath. See $scriptLog"
+            }
+          }
+
+          $smokeLog = Join-Path $env:RUNNER_TEMP 'godot-smoke.log'
+          & "$env:GODOT_EXE" --headless --path "$PWD" --quit-after 10 --verbose 2>&1 | Tee-Object -FilePath $smokeLog
+          $godotExit = $LASTEXITCODE
+          if ($godotExit -ne 0) { throw "Godot smoke test failed with exit code $godotExit. See $smokeLog" }
+          if (Select-String -Path $smokeLog -Pattern 'SCRIPT ERROR|Parse Error' -Quiet) {
+            throw "Godot reported a script error during the smoke test. See $smokeLog"
+          }
 
       - name: Export Windows executable
         shell: pwsh
         working-directory: TurboOvalRacing
         run: |
+          $ErrorActionPreference = 'Stop'
           New-Item -ItemType Directory -Force -Path build | Out-Null
-          & "$env:GODOT_EXE" --headless --path "$PWD" --export-release "Windows Desktop" "build/TurboOvalRacing.exe"
-          if ($LASTEXITCODE -ne 0) { throw "Windows export failed with exit code $LASTEXITCODE" }
-          if (-not (Test-Path "build/TurboOvalRacing.exe")) { throw 'EXE was not created.' }
-
-      - name: Package game files
-        working-directory: TurboOvalRacing
-        run: python build.py
+          & "$env:GODOT_EXE" --headless --path "$PWD" --export-release "Windows Desktop" "build/TurboOvalRacing.exe" --verbose
+          $godotExit = $LASTEXITCODE
+          if ($godotExit -ne 0) { throw "Windows export failed with exit code $godotExit" }
+          $exe = Join-Path $PWD 'build/TurboOvalRacing.exe'
+          if (-not (Test-Path $exe)) { throw 'EXE was not created.' }
+          if ((Get-Item $exe).Length -lt 1MB) { throw 'EXE appears incomplete.' }
 
       - name: Upload Windows game
         uses: actions/upload-artifact@v4
         with:
           name: TurboOvalRacing-Windows
-          path: TurboOvalRacing/build/package/
+          path: TurboOvalRacing/build/TurboOvalRacing.exe
           if-no-files-found: error
           retention-days: 14

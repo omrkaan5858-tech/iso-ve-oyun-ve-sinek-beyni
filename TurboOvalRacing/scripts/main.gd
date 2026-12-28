@@ -228,7 +228,7 @@ func _angle_of(pos: Vector3) -> float:
 
 func _check_lap() -> void:
     var now := _angle_of(player.global_position)
-    if last_angle > 5.5 and now < 0.7 and player.speed > 5.0:
+    if last_angle > 5.5 and now < 0.7 and float(player.get("speed")) > 5.0:
         lap += 1
         if lap > LAPS:
             finished = true
