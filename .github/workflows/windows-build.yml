@@ -1,0 +1,91 @@
+name: Turbo Oval Racing - Windows EXE
+
+on:
+  push:
+    branches: [main, master]
+    paths:
+      - "TurboOvalRacing/**"
+      - ".github/workflows/windows-build.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-windows:
+    name: Build Windows EXE
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.x"
+
+      - name: Download Godot 4.8 and export templates
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $godotVersion = '4.8'
+          $templateVersion = '4.8.stable'
+          $tools = Join-Path $env:RUNNER_TEMP 'turbo-godot'
+          $godotZip = Join-Path $tools 'godot.zip'
+          $templatesTpz = Join-Path $tools 'templates.tpz'
+          $templatesZip = Join-Path $tools 'templates.zip'
+          $godotDir = Join-Path $tools 'godot'
+          $templatesDir = Join-Path $tools 'templates'
+          New-Item -ItemType Directory -Force -Path $tools | Out-Null
+
+          $godotUrl = "https://downloads.godotengine.org/?flavor=stable&platform=windows.64&slug=win64.exe.zip&version=$godotVersion"
+          $templatesUrl = "https://downloads.godotengine.org/?flavor=stable&platform=templates&slug=export_templates.tpz&version=$godotVersion"
+          Invoke-WebRequest -Uri $godotUrl -OutFile $godotZip
+          Invoke-WebRequest -Uri $templatesUrl -OutFile $templatesTpz
+
+          if ((Get-Item $godotZip).Length -lt 1MB) { throw 'Godot download is incomplete.' }
+          if ((Get-Item $templatesTpz).Length -lt 1MB) { throw 'Export templates download is incomplete.' }
+
+          Expand-Archive -LiteralPath $godotZip -DestinationPath $godotDir -Force
+          Copy-Item -LiteralPath $templatesTpz -Destination $templatesZip
+          Expand-Archive -LiteralPath $templatesZip -DestinationPath $templatesDir -Force
+
+          $godot = Get-ChildItem $godotDir -Filter 'Godot_v4.8-stable_win64.exe' -Recurse -File | Select-Object -First 1
+          if (-not $godot) { $godot = Get-ChildItem $godotDir -Filter 'Godot_v4.8-stable_win64_console.exe' -Recurse -File | Select-Object -First 1 }
+          if (-not $godot) { throw 'Godot executable not found in downloaded archive.' }
+
+          $templateSource = Join-Path $templatesDir 'templates'
+          if (-not (Test-Path $templateSource)) { $templateSource = $templatesDir }
+          $templateTarget = Join-Path $env:APPDATA "Godot\export_templates\$templateVersion"
+          New-Item -ItemType Directory -Force -Path $templateTarget | Out-Null
+          Copy-Item -Path (Join-Path $templateSource '*') -Destination $templateTarget -Recurse -Force
+
+          "GODOT_EXE=$($godot.FullName)" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+
+      - name: Validate and import Godot project
+        shell: pwsh
+        working-directory: TurboOvalRacing
+        run: |
+          & "$env:GODOT_EXE" --headless --editor --path "$PWD" --quit
+          if ($LASTEXITCODE -ne 0) { throw "Godot project validation failed with exit code $LASTEXITCODE" }
+
+      - name: Export Windows executable
+        shell: pwsh
+        working-directory: TurboOvalRacing
+        run: |
+          New-Item -ItemType Directory -Force -Path build | Out-Null
+          & "$env:GODOT_EXE" --headless --path "$PWD" --export-release "Windows Desktop" "build/TurboOvalRacing.exe"
+          if ($LASTEXITCODE -ne 0) { throw "Windows export failed with exit code $LASTEXITCODE" }
+          if (-not (Test-Path "build/TurboOvalRacing.exe")) { throw 'EXE was not created.' }
+
+      - name: Package game files
+        working-directory: TurboOvalRacing
+        run: python build.py
+
+      - name: Upload Windows game
+        uses: actions/upload-artifact@v4
+        with:
+          name: TurboOvalRacing-Windows
+          path: TurboOvalRacing/build/package/
+          if-no-files-found: error
+          retention-days: 14
