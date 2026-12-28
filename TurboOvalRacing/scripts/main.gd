@@ -21,6 +21,7 @@ var finished := false
 var countdown := 3.0
 
 func _ready() -> void:
+    process_mode = Node.PROCESS_MODE_ALWAYS
     _setup_input()
     _make_world()
     _make_track()
@@ -28,6 +29,7 @@ func _ready() -> void:
     player.position = Vector3(0, 0.65, RZ)
     player.rotation.y = -PI / 2.0
     player.set_physics_process(false)
+    player.process_mode = Node.PROCESS_MODE_PAUSABLE
     _make_rivals()
     _make_camera()
     _make_hud()
@@ -79,7 +81,7 @@ func _setup_input() -> void:
     _bind("pause_game", KEY_ESCAPE)
     _bind("reset_race", KEY_R)
 
-func _bind(action: String, key: Key) -> void:
+func _bind(action: String, key: int) -> void:
     if not InputMap.has_action(action):
         InputMap.add_action(action)
     var ev := InputEventKey.new()
